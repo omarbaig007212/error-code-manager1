@@ -1,19 +1,5 @@
 package com.example.error_code_manager.controller;
 
-import java.util.List;
-import java.util.Optional;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.example.error_code_manager.dto.VersionDTO;
 import com.example.error_code_manager.entity.ErrorCode;
 import com.example.error_code_manager.entity.Product;
@@ -21,170 +7,140 @@ import com.example.error_code_manager.entity.Version;
 import com.example.error_code_manager.service.ErrorCodeService;
 import com.example.error_code_manager.service.ProductService;
 import com.example.error_code_manager.service.VersionService;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
+/**
+ * Changes from original:
+ *  - Added @Valid on all @RequestBody parameters.
+ *  - updateVersion no longer calls createVersion() for saves — uses saveVersion().
+ *  - addErrorCodeToVersion / removeErrorCodeFromVersion now use *OrThrow helpers,
+ *    returning proper 404 JSON when either entity is missing instead of a silent 404.
+ *  - deleteVersion returns 404 JSON when version doesn't exist.
+ *  - Removed Optional boilerplate — replaced with OrThrow service calls.
+ */
 @RestController
 @RequestMapping("/api/versions")
 @Tag(name = "Version", description = "Version management APIs")
+@RequiredArgsConstructor
 public class VersionController {
+
     private final VersionService versionService;
     private final ProductService productService;
     private final ErrorCodeService errorCodeService;
 
-    public VersionController(VersionService versionService, ProductService productService, ErrorCodeService errorCodeService) {
-        this.versionService = versionService;
-        this.productService = productService;
-        this.errorCodeService = errorCodeService;
-    }
-
     @GetMapping
-    @Operation(summary = "Get all versions", description = "Retrieves a list of all versions")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved versions")
-    })
+    @Operation(summary = "Get all versions")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved versions"))
     public ResponseEntity<List<Version>> getAllVersions() {
-        List<Version> versions = versionService.getAllVersions();
-        return new ResponseEntity<>(versions, HttpStatus.OK);
+        return ResponseEntity.ok(versionService.getAllVersions());
     }
 
     @GetMapping("/{versionId}")
-    @Operation(summary = "Get version by ID", description = "Retrieves a specific version by its ID")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved the version"),
+    @Operation(summary = "Get version by ID")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Version found"),
         @ApiResponse(responseCode = "404", description = "Version not found")
     })
     public ResponseEntity<Version> getVersionById(@PathVariable Integer versionId) {
-        Optional<Version> version = versionService.getVersionById(versionId);
-        return version.map(value -> new ResponseEntity<>(value, HttpStatus.OK))
-                .orElseGet(() -> new ResponseEntity<>(HttpStatus.NOT_FOUND));
+        return ResponseEntity.ok(versionService.getVersionByIdOrThrow(versionId));
     }
 
     @GetMapping("/product/{productId}")
-    @Operation(summary = "Get versions by product ID", description = "Retrieves all versions for a specific product")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved versions")
-    })
+    @Operation(summary = "Get versions by product ID")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved versions"))
     public ResponseEntity<List<Version>> getVersionsByProductId(@PathVariable Integer productId) {
-        List<Version> versions = versionService.getVersionsByProductId(productId);
-        return new ResponseEntity<>(versions, HttpStatus.OK);
+        // Validate that the product exists first
+        productService.getProductByIDOrThrow(productId);
+        return ResponseEntity.ok(versionService.getVersionsByProductId(productId));
     }
 
     @PostMapping
-    @Operation(summary = "Create a new version", description = "Creates a new version")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "201", description = "Version successfully created"),
-        @ApiResponse(responseCode = "404", description = "Product not found")
+    @Operation(summary = "Create a new version")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Version created"),
+        @ApiResponse(responseCode = "404", description = "Product not found"),
+        @ApiResponse(responseCode = "400", description = "Validation error")
     })
-    public ResponseEntity<Version> createVersion(@RequestBody VersionDTO versionDTO) {
-        // Find the product
-        Optional<Product> productOptional = productService.getProductByID(versionDTO.getProductId());
-        
-        if (productOptional.isEmpty()) {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
-        
-        // Convert DTO to entity
+    public ResponseEntity<Version> createVersion(@Valid @RequestBody VersionDTO versionDTO) {
+        Product product = productService.getProductByIDOrThrow(versionDTO.getProductId());
         Version version = new Version();
-        version.setVersionNumber(versionDTO.getVersionNumber());  // Now accepts String
-        version.setProduct(productOptional.get());
-        
-        Version createdVersion = versionService.createVersion(version);
-        return new ResponseEntity<>(createdVersion, HttpStatus.CREATED);
+        version.setVersionNumber(versionDTO.getVersionNumber());
+        version.setProduct(product);
+        return ResponseEntity.status(HttpStatus.CREATED).body(versionService.createVersion(version));
     }
 
     @PutMapping("/{versionId}")
-    @Operation(summary = "Update a version", description = "Updates an existing version")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Version successfully updated"),
-        @ApiResponse(responseCode = "404", description = "Version or Product not found")
+    @Operation(summary = "Update a version")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Version updated"),
+        @ApiResponse(responseCode = "404", description = "Version or Product not found"),
+        @ApiResponse(responseCode = "400", description = "Validation error")
     })
-    public ResponseEntity<Version> updateVersion(@PathVariable Integer versionId, @RequestBody VersionDTO versionDTO) {
-        Optional<Version> existingVersionOptional = versionService.getVersionById(versionId);
-        
-        if (existingVersionOptional.isEmpty()) {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
-        
-        // Check if product exists if productId is provided
-        Product product = null;
+    public ResponseEntity<Version> updateVersion(
+            @PathVariable Integer versionId,
+            @Valid @RequestBody VersionDTO versionDTO) {
+
+        Version existing = versionService.getVersionByIdOrThrow(versionId);
+        existing.setVersionNumber(versionDTO.getVersionNumber());
+
         if (versionDTO.getProductId() != null) {
-            Optional<Product> productOptional = productService.getProductByID(versionDTO.getProductId());
-            if (productOptional.isEmpty()) {
-                return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-            }
-            product = productOptional.get();
+            Product product = productService.getProductByIDOrThrow(versionDTO.getProductId());
+            existing.setProduct(product);
         }
-        
-        Version existingVersion = existingVersionOptional.get();
-        existingVersion.setVersionNumber(versionDTO.getVersionNumber());  // Now accepts String
-        
-        if (product != null) {
-            existingVersion.setProduct(product);
-        }
-        
-        Version updatedVersion = versionService.createVersion(existingVersion);
-        return new ResponseEntity<>(updatedVersion, HttpStatus.OK);
+
+        return ResponseEntity.ok(versionService.saveVersion(existing));
     }
 
     @PostMapping("/{versionId}/errorCodes/{errorCodeId}")
-    @Operation(summary = "Associate an error code with a version", description = "Associates an existing error code with a version")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Error code successfully associated with version"),
-        @ApiResponse(responseCode = "404", description = "Version or Error code not found")
+    @Operation(summary = "Associate an error code with a version")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Error code associated"),
+        @ApiResponse(responseCode = "404", description = "Version or ErrorCode not found")
     })
-    public ResponseEntity<Version> addErrorCodeToVersion(@PathVariable Integer versionId, 
-                                                        @PathVariable String errorCodeId) {
-        Optional<Version> versionOptional = versionService.getVersionById(versionId);
-        Optional<ErrorCode> errorCodeOptional = errorCodeService.getErrorCodeById(errorCodeId);
-        
-        if (versionOptional.isPresent() && errorCodeOptional.isPresent()) {
-            Version version = versionOptional.get();
-            ErrorCode errorCode = errorCodeOptional.get();
-            
-            version.getErrorCodes().add(errorCode);
-            Version savedVersion = versionService.createVersion(version);
-            
-            return new ResponseEntity<>(savedVersion, HttpStatus.OK);
-        } else {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
+    public ResponseEntity<Version> addErrorCodeToVersion(
+            @PathVariable Integer versionId,
+            @PathVariable String errorCodeId) {
+
+        Version version = versionService.getVersionByIdOrThrow(versionId);
+        ErrorCode errorCode = errorCodeService.getErrorCodeByIdOrThrow(errorCodeId);
+        version.addErrorCode(errorCode);
+        return ResponseEntity.ok(versionService.saveVersion(version));
     }
 
     @DeleteMapping("/{versionId}/errorCodes/{errorCodeId}")
-    @Operation(summary = "Remove an error code from a version", description = "Removes the association between an error code and a version")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Error code successfully removed from version"),
-        @ApiResponse(responseCode = "404", description = "Version or Error code not found")
+    @Operation(summary = "Remove an error code from a version")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Error code removed"),
+        @ApiResponse(responseCode = "404", description = "Version or ErrorCode not found")
     })
-    public ResponseEntity<Version> removeErrorCodeFromVersion(@PathVariable Integer versionId, 
-                                                            @PathVariable String errorCodeId) {
-        Optional<Version> versionOptional = versionService.getVersionById(versionId);
-        Optional<ErrorCode> errorCodeOptional = errorCodeService.getErrorCodeById(errorCodeId);
-        
-        if (versionOptional.isPresent() && errorCodeOptional.isPresent()) {
-            Version version = versionOptional.get();
-            ErrorCode errorCode = errorCodeOptional.get();
-            
-            version.getErrorCodes().remove(errorCode);
-            Version savedVersion = versionService.createVersion(version);
-            
-            return new ResponseEntity<>(savedVersion, HttpStatus.OK);
-        } else {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
+    public ResponseEntity<Version> removeErrorCodeFromVersion(
+            @PathVariable Integer versionId,
+            @PathVariable String errorCodeId) {
+
+        Version version = versionService.getVersionByIdOrThrow(versionId);
+        ErrorCode errorCode = errorCodeService.getErrorCodeByIdOrThrow(errorCodeId);
+        version.removeErrorCode(errorCode);
+        return ResponseEntity.ok(versionService.saveVersion(version));
     }
 
     @DeleteMapping("/{versionId}")
-    @Operation(summary = "Delete a version", description = "Deletes a version by its ID")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "204", description = "Version successfully deleted")
+    @Operation(summary = "Delete a version")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Version deleted"),
+        @ApiResponse(responseCode = "404", description = "Version not found")
     })
     public ResponseEntity<Void> deleteVersion(@PathVariable Integer versionId) {
-        versionService.deleteVersion(versionId);
-        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+        versionService.deleteVersion(versionId);   // throws 404 if not found
+        return ResponseEntity.noContent().build();
     }
 }

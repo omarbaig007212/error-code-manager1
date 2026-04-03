@@ -1,102 +1,91 @@
 package com.example.error_code_manager.controller;
 
-import java.util.List;
-import java.util.Optional;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.example.error_code_manager.dto.ProductDTO;
 import com.example.error_code_manager.entity.Product;
+import com.example.error_code_manager.exception.ResourceNotFoundException;
 import com.example.error_code_manager.service.ProductService;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
+/**
+ * Changes from original:
+ *  - Removed local @ExceptionHandler — handled by GlobalExceptionHandler.
+ *  - Added @Valid on @RequestBody so DTO validation constraints are enforced.
+ *  - updateProduct now delegates to service.updateProduct() instead of calling createProduct().
+ *  - deleteProduct returns 404 JSON error when product doesn't exist (via service throw).
+ *  - Added @RequiredArgsConstructor (Lombok) to replace manual constructor.
+ */
 @RestController
 @RequestMapping("/api/products")
 @Tag(name = "Product", description = "Product management APIs")
+@RequiredArgsConstructor
 public class ProductController {
+
     private final ProductService productService;
 
-    public ProductController(ProductService productService) {
-        this.productService = productService;
-    }
-
     @GetMapping
-    @Operation(summary = "Get all products", description = "Retrieves a list of all products")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved products")
-    })
+    @Operation(summary = "Get all products")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved products"))
     public ResponseEntity<List<Product>> getAllProducts() {
-        List<Product> products = productService.getAllProducts();
-        return new ResponseEntity<>(products, HttpStatus.OK);
+        return ResponseEntity.ok(productService.getAllProducts());
     }
 
     @GetMapping("/{productId}")
-    @Operation(summary = "Get product by ID", description = "Retrieves a specific product by its ID")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved the product"),
+    @Operation(summary = "Get product by ID")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Product found"),
         @ApiResponse(responseCode = "404", description = "Product not found")
     })
     public ResponseEntity<Product> getProductById(@PathVariable Integer productId) {
-        Optional<Product> product = productService.getProductByID(productId);
-        return product.map(value -> new ResponseEntity<>(value, HttpStatus.OK))
-                .orElseGet(() -> new ResponseEntity<>(HttpStatus.NOT_FOUND));
+        Product product = productService.getProductByIDOrThrow(productId);
+        return ResponseEntity.ok(product);
     }
 
     @PostMapping
-    @Operation(summary = "Create a new product", description = "Creates a new product")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "201", description = "Product successfully created")
+    @Operation(summary = "Create a new product")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Product created"),
+        @ApiResponse(responseCode = "400", description = "Validation error")
     })
-    public ResponseEntity<Product> createProduct(@RequestBody ProductDTO productDTO) {
-        // Convert DTO to entity
+    public ResponseEntity<Product> createProduct(@Valid @RequestBody ProductDTO productDTO) {
         Product product = new Product();
         product.setName(productDTO.getName());
-        
-        Product createdProduct = productService.createProduct(product);
-        return new ResponseEntity<>(createdProduct, HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).body(productService.createProduct(product));
     }
 
     @PutMapping("/{productId}")
-    @Operation(summary = "Update a product", description = "Updates an existing product")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Product successfully updated"),
-        @ApiResponse(responseCode = "404", description = "Product not found")
+    @Operation(summary = "Update a product")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Product updated"),
+        @ApiResponse(responseCode = "404", description = "Product not found"),
+        @ApiResponse(responseCode = "400", description = "Validation error")
     })
-    public ResponseEntity<Product> updateProduct(@PathVariable Integer productId, 
-                                               @RequestBody ProductDTO productDTO) {
-        Optional<Product> existingProductOptional = productService.getProductByID(productId);
-        
-        if (existingProductOptional.isPresent()) {
-            Product existingProduct = existingProductOptional.get();
-            existingProduct.setName(productDTO.getName());
-            
-            Product updatedProduct = productService.createProduct(existingProduct);
-            return new ResponseEntity<>(updatedProduct, HttpStatus.OK);
-        } else {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
+    public ResponseEntity<Product> updateProduct(
+            @PathVariable Integer productId,
+            @Valid @RequestBody ProductDTO productDTO) {
+        Product template = new Product();
+        template.setName(productDTO.getName());
+        // Delegates to service which fetches, updates, and saves — throws 404 if absent
+        return ResponseEntity.ok(productService.updateProduct(productId, template));
     }
 
     @DeleteMapping("/{productId}")
-    @Operation(summary = "Delete a product", description = "Deletes a product by its ID")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "204", description = "Product successfully deleted")
+    @Operation(summary = "Delete a product")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Product deleted"),
+        @ApiResponse(responseCode = "404", description = "Product not found")
     })
     public ResponseEntity<Void> deleteProduct(@PathVariable Integer productId) {
-        productService.deleteProduct(productId);
-        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+        productService.deleteProduct(productId);   // throws 404 if not found
+        return ResponseEntity.noContent().build();
     }
 }

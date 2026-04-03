@@ -1,77 +1,128 @@
+/* ============================================================
+   Error Code Management System — Stylesheet
+   ============================================================ */
+
 body {
-    padding: 20px;
-    background-color: #f8f9fa;
+    background-color: #f0f4f8;
+    font-size: 0.9rem;
 }
+
+/* ---- Cards ------------------------------------------------ */
 .card {
-    margin-bottom: 20px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    border: none;
+    border-radius: 10px;
 }
 .card-header {
     background-color: #f1f7ff;
+    border-bottom: 1px solid #dce8f9;
     font-weight: 500;
+    padding: 0.65rem 1rem;
+}
+
+/* ---- Error codes card: separate title bar & filter bar ---- */
+/* Only the title bar is the collapse trigger — clicking the  */
+/* filter bar, its inputs, or its buttons must NOT collapse.  */
+.ec-title-bar {
+    border-radius: 10px 10px 0 0;
+    transition: background-color 0.15s;
+}
+.ec-title-bar:hover {
+    background-color: #e2ebff;
+}
+.ec-filter-bar {
+    /* This sits between the title bar and the collapsible body */
+    /* It is NOT a collapse trigger — fully independent        */
+    background-color: #f8faff;
+    border-top: none;
+}
+
+/* ---- List group ------------------------------------------- */
+.list-group-item {
+    border-radius: 6px !important;
+    margin-bottom: 3px;
+    border: 1px solid #e0ecff;
+    transition: background-color 0.15s;
+    font-size: 0.875rem;
 }
 .list-group-item.active {
     background-color: #0d6efd;
-    border-color: #0d6efd;
+    border-color: #0a58ca;
+}
+.list-group-item:not(.active):hover {
+    background-color: #e9f1ff;
+}
+
+/* ---- Tables ----------------------------------------------- */
+.table-container {
+    max-height: 420px;
+    overflow-y: auto;
+}
+.sticky-header {
+    position: sticky;
+    top: 0;
+    background-color: #f8f9fa !important;
+    z-index: 2;
+    box-shadow: 0 2px 2px -1px rgba(0,0,0,0.08);
+}
+.sortable {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+.sortable:hover {
+    background-color: #e2ebff !important;
 }
 .error-code-row {
     cursor: pointer;
 }
-.error-code-row:hover {
-    background-color: #f1f7ff;
+.error-code-row:hover td {
+    background-color: #eef4ff;
 }
-.severity-critical {
-    background-color: #dc3545;
-    color: #fff;
-}
-.severity-error {
-    background-color: #1a0202;  /* Black background for Error */
-    color: #ffffff;  /* White text for Error */
-}
-.severity-warning {
-    background-color: #ffc107;
-    color: #212529;
-}
-.severity-info {
-    background-color: #0d6efd;  /* Blue background for Info */
-    color: #ffffff;  /* White text for Info */
-}
-.search-box {
-    background-color: #f8f9fa;
-    border-radius: 5px;
-    border: 1px solid #ddd;
-    padding: 20px;
-    margin-bottom: 20px;
-}
-.advanced-search-toggle {
-    cursor: pointer;
-    color: #0d6efd;
-    margin-top: 10px;
-}
-#searchResults {
-    max-height: 500px;
-    overflow-y: auto;
-}
-.sticky-header th {
+
+/* ---- Universal search results table ----------------------- */
+#universal-results-wrapper table thead th {
     position: sticky;
     top: 0;
-    background-color: #f8f9fa;
-    z-index: 1;
-    box-shadow: 0 2px 2px -1px rgba(0, 0, 0, 0.1);
+    z-index: 2;
 }
-.error-codes-collapse {
-    cursor: pointer;
+
+/* ---- Severity badges -------------------------------------- */
+.severity-critical { background-color: #dc3545 !important; color:#fff !important; }
+.severity-error    { background-color: #212529 !important; color:#fff !important; }
+.severity-warning  { background-color: #ffc107 !important; color:#212529 !important; }
+.severity-info     { background-color: #0d6efd !important; color:#fff !important; }
+.severity-unknown  { background-color: #6c757d !important; color:#fff !important; }
+
+/* ---- Call Home badges ------------------------------------- */
+.callhome-yes {
+    background-color: #198754; color:#fff;
+    font-size:0.72rem; padding:3px 7px; border-radius:4px; font-weight:600;
 }
-.pagination-container {
-    display: flex;
-    justify-content: center;
-    margin-top: 1rem;
+.callhome-no {
+    background-color: #6c757d; color:#fff;
+    font-size:0.72rem; padding:3px 7px; border-radius:4px;
 }
-.pagination-info {
-    margin: 0 1rem;
-    line-height: 2.5;
+
+/* ---- Advanced search toggle ------------------------------- */
+#toggleAdvanced { text-decoration:none; font-size:0.82rem; }
+#toggleAdvanced:hover { text-decoration:underline; }
+
+/* ---- Detail modal table ----------------------------------- */
+.detail-table th { background-color:#f1f7ff; font-weight:600; }
+
+/* ---- Navbar status dot ------------------------------------ */
+.status-dot {
+    display:inline-block; width:8px; height:8px;
+    border-radius:50%; margin-right:5px;
 }
-.table-container {
-    max-height: 500px;
-    overflow-y: auto;
-}
+.status-dot.online  { background-color:#28a745; }
+.status-dot.offline { background-color:#dc3545; }
+
+/* ---- Scrollbar -------------------------------------------- */
+::-webkit-scrollbar { width:6px; height:6px; }
+::-webkit-scrollbar-track { background:#f1f1f1; border-radius:3px; }
+::-webkit-scrollbar-thumb { background:#c0cfe0; border-radius:3px; }
+::-webkit-scrollbar-thumb:hover { background:#8fa9c8; }
+
+/* ---- Empty / hint states ---------------------------------- */
+.empty-state { color:#8899aa; font-size:0.85rem; padding:1.5rem 0; }

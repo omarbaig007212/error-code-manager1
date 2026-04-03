@@ -1,18 +1,5 @@
-// package com.example.error_code_manager.config;
+package com.example.error_code_manager.config;
 
-// import org.springframework.context.annotation.Bean;
-// import org.springframework.context.annotation.Configuration;
-// import org.springframework.http.converter.HttpMessageConverter;
-// import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
-// import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-
-// import java.util.List;
-
-// @Configuration
-// public class WebConfig implements WebMvcConfigurer {
-    
-//     @Override
-//     public void configureMessageConverters(List<HttpMessageConverter<?>> converters) {
-//         converters.add(new MappingJackson2HttpMessageConverter());
-//     }
-// }
+// WebConfig is intentionally empty.
+// Spring Boot auto-configures Jackson message converters via JacksonConfig.
+// Add custom WebMvcConfigurer methods here if CORS or custom converters are needed.

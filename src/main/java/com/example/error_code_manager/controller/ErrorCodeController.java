@@ -1,171 +1,139 @@
 package com.example.error_code_manager.controller;
 
-import java.util.List;
-import java.util.Optional;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.RestController;
-
 import com.example.error_code_manager.dto.ErrorCodeDTO;
 import com.example.error_code_manager.entity.ErrorCode;
 import com.example.error_code_manager.service.ErrorCodeService;
-
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
+/**
+ * Changes from original:
+ *  - Removed local @ExceptionHandler(IllegalArgumentException.class) — now handled globally.
+ *  - Added @Valid on all @RequestBody parameters.
+ *  - updateErrorCode now calls errorCodeService.saveErrorCode() instead of createErrorCode()
+ *    (which was confusing naming for an update path).
+ *  - updateErrorCode and deleteErrorCode return proper 404 JSON via OrThrow service helpers.
+ *  - Removed manual Optional boilerplate from getErrorCodeById.
+ */
 @RestController
 @RequestMapping("/api/errorCodes")
 @Tag(name = "Error Code", description = "Error code management APIs")
+@RequiredArgsConstructor
 public class ErrorCodeController {
+
     private final ErrorCodeService errorCodeService;
 
-    public ErrorCodeController(ErrorCodeService errorCodeService) {
-        this.errorCodeService = errorCodeService;
-    }
-
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<String> handleIllegalArgumentException(IllegalArgumentException ex) {
-        return new ResponseEntity<>(ex.getMessage(), HttpStatus.CONFLICT);
-    }
-
     @GetMapping
-    @Operation(summary = "Get all error codes", description = "Retrieves a list of all error codes")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved error codes")
-    })
+    @Operation(summary = "Get all error codes")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved error codes"))
     public ResponseEntity<List<ErrorCode>> getAllErrorCodes() {
-        List<ErrorCode> errorCodes = errorCodeService.getAllErrorCodes();
-        return new ResponseEntity<>(errorCodes, HttpStatus.OK);
+        return ResponseEntity.ok(errorCodeService.getAllErrorCodes());
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get error code by ID", description = "Retrieves a specific error code by its ID or errorCodeId")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved the error code"),
+    @Operation(summary = "Get error code by ID or errorCodeId")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Error code found"),
         @ApiResponse(responseCode = "404", description = "Error code not found")
     })
     public ResponseEntity<ErrorCode> getErrorCodeById(@PathVariable String id) {
-        Optional<ErrorCode> errorCode = errorCodeService.getErrorCodeById(id);
-        return errorCode.map(value -> new ResponseEntity<>(value, HttpStatus.OK))
-                .orElseGet(() -> new ResponseEntity<>(HttpStatus.NOT_FOUND));
+        return ResponseEntity.ok(errorCodeService.getErrorCodeByIdOrThrow(id));
     }
 
     @GetMapping("/findByErrorCodeId/{errorCodeId}")
-    @Operation(summary = "Get all error codes by errorCodeId", description = "Retrieves all error codes matching the errorCodeId")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved error codes")
-    })
+    @Operation(summary = "Get all error codes by errorCodeId")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved error codes"))
     public ResponseEntity<List<ErrorCode>> getErrorCodesByErrorCodeId(@PathVariable String errorCodeId) {
-        List<ErrorCode> errorCodes = errorCodeService.getAllByErrorCodeId(errorCodeId);
-        return new ResponseEntity<>(errorCodes, HttpStatus.OK);
+        return ResponseEntity.ok(errorCodeService.getAllByErrorCodeId(errorCodeId));
     }
 
     @GetMapping("/byConditionId")
-    @Operation(summary = "Get error codes by condition ID", description = "Retrieves error codes by their condition ID")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved error codes")
-    })
+    @Operation(summary = "Get error codes by condition ID")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved error codes"))
     public ResponseEntity<List<ErrorCode>> getErrorCodesByConditionId(@RequestParam String conditionId) {
-        List<ErrorCode> errorCodes = errorCodeService.getErrorCodesByConditionId(conditionId);
-        return new ResponseEntity<>(errorCodes, HttpStatus.OK);
+        return ResponseEntity.ok(errorCodeService.getErrorCodesByConditionId(conditionId));
     }
 
     @GetMapping("/byComponent")
-    @Operation(summary = "Get error codes by component", description = "Retrieves error codes by their component")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved error codes")
-    })
+    @Operation(summary = "Get error codes by component")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved error codes"))
     public ResponseEntity<List<ErrorCode>> getErrorCodesByComponent(@RequestParam String component) {
-        List<ErrorCode> errorCodes = errorCodeService.getErrorCodesByComponent(component);
-        return new ResponseEntity<>(errorCodes, HttpStatus.OK);
+        return ResponseEntity.ok(errorCodeService.getErrorCodesByComponent(component));
     }
 
     @GetMapping("/byVersionId/{versionId}")
-    @Operation(summary = "Get error codes by version ID", description = "Retrieves error codes associated with a specific version")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Successfully retrieved error codes")
-    })
+    @Operation(summary = "Get error codes by version ID")
+    @ApiResponses(@ApiResponse(responseCode = "200", description = "Successfully retrieved error codes"))
     public ResponseEntity<List<ErrorCode>> getErrorCodesByVersionId(@PathVariable Integer versionId) {
-        List<ErrorCode> errorCodes = errorCodeService.getErrorCodesByVersionId(versionId);
-        return new ResponseEntity<>(errorCodes, HttpStatus.OK);
+        return ResponseEntity.ok(errorCodeService.getErrorCodesByVersionId(versionId));
     }
 
     @PostMapping
-    @Operation(summary = "Create a new error code", description = "Creates a new error code entry")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "201", description = "Error code successfully created")
+    @Operation(summary = "Create a new error code")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Error code created"),
+        @ApiResponse(responseCode = "400", description = "Validation error")
     })
-    public ResponseEntity<ErrorCode> createErrorCode(@RequestBody ErrorCodeDTO errorCodeDTO) {
-        ErrorCode errorCode = new ErrorCode();
-        errorCode.setErrorCodeId(errorCodeDTO.getErrorCodeId());
-        errorCode.setConditionId(errorCodeDTO.getConditionId());
-        errorCode.setComponent(errorCodeDTO.getComponent());
-        // errorCode.setIdValue(errorCodeDTO.getIdValue());  // Commented out
-        errorCode.setSeverity(errorCodeDTO.getSeverity());
-        errorCode.setCallhome(errorCodeDTO.getCallhome());
-        errorCode.setAlertName(errorCodeDTO.getAlertName());
-        errorCode.setDescription(errorCodeDTO.getDescription());
-        errorCode.setRca(errorCodeDTO.getRca());
-        errorCode.setCorrectiveAction(errorCodeDTO.getCorrectiveAction());
-        errorCode.setEventSource(errorCodeDTO.getEventSource());
-        errorCode.setAlertType(errorCodeDTO.getAlertType());
-        
-        ErrorCode createdErrorCode = errorCodeService.createErrorCode(errorCode);
-        return new ResponseEntity<>(createdErrorCode, HttpStatus.CREATED);
+    public ResponseEntity<ErrorCode> createErrorCode(@Valid @RequestBody ErrorCodeDTO dto) {
+        ErrorCode errorCode = mapDtoToEntity(new ErrorCode(), dto);
+        return ResponseEntity.status(HttpStatus.CREATED).body(errorCodeService.createErrorCode(errorCode));
     }
 
     @PutMapping("/{errorCodeId}")
-    @Operation(summary = "Update an error code", description = "Updates an existing error code")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "200", description = "Error code successfully updated"),
-        @ApiResponse(responseCode = "404", description = "Error code not found")
+    @Operation(summary = "Update an error code")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Error code updated"),
+        @ApiResponse(responseCode = "404", description = "Error code not found"),
+        @ApiResponse(responseCode = "400", description = "Validation error")
     })
-    public ResponseEntity<ErrorCode> updateErrorCode(@PathVariable String errorCodeId, 
-                                                    @RequestBody ErrorCodeDTO errorCodeDTO) {
-        Optional<ErrorCode> existingErrorCodeOptional = errorCodeService.getErrorCodeById(errorCodeId);
-        
-        if (existingErrorCodeOptional.isPresent()) {
-            ErrorCode existingErrorCode = existingErrorCodeOptional.get();
-            
-            // Update fields from DTO
-            existingErrorCode.setConditionId(errorCodeDTO.getConditionId());
-            existingErrorCode.setComponent(errorCodeDTO.getComponent());
-            // existingErrorCode.setIdValue(errorCodeDTO.getIdValue());
-            existingErrorCode.setSeverity(errorCodeDTO.getSeverity());
-            existingErrorCode.setCallhome(errorCodeDTO.getCallhome());
-            existingErrorCode.setAlertName(errorCodeDTO.getAlertName());
-            existingErrorCode.setDescription(errorCodeDTO.getDescription());
-            existingErrorCode.setRca(errorCodeDTO.getRca());
-            existingErrorCode.setCorrectiveAction(errorCodeDTO.getCorrectiveAction());
-            existingErrorCode.setEventSource(errorCodeDTO.getEventSource());
-            existingErrorCode.setAlertType(errorCodeDTO.getAlertType());
-            
-            ErrorCode updatedErrorCode = errorCodeService.createErrorCode(existingErrorCode);
-            return new ResponseEntity<>(updatedErrorCode, HttpStatus.OK);
-        } else {
-            return new ResponseEntity<>(HttpStatus.NOT_FOUND);
-        }
+    public ResponseEntity<ErrorCode> updateErrorCode(
+            @PathVariable String errorCodeId,
+            @Valid @RequestBody ErrorCodeDTO dto) {
+
+        // Fetch existing — throws 404 if absent
+        ErrorCode existing = errorCodeService.getErrorCodeByIdOrThrow(errorCodeId);
+        mapDtoToEntity(existing, dto);
+        // Use saveErrorCode (not createErrorCode) to make the intent clear
+        return ResponseEntity.ok(errorCodeService.saveErrorCode(existing));
     }
 
     @DeleteMapping("/{errorCodeId}")
-    @Operation(summary = "Delete an error code", description = "Deletes an error code by its ID")
-    @ApiResponses(value = {
-        @ApiResponse(responseCode = "204", description = "Error code successfully deleted")
+    @Operation(summary = "Delete an error code")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Error code deleted"),
+        @ApiResponse(responseCode = "404", description = "Error code not found")
     })
-    public ResponseEntity<Void> deleteErrorCode(@PathVariable String errorCodeId) {  // Changed from Integer to String
-        errorCodeService.deleteErrorCode(errorCodeId);
-        return new ResponseEntity<>(HttpStatus.NO_CONTENT);
+    public ResponseEntity<Void> deleteErrorCode(@PathVariable String errorCodeId) {
+        errorCodeService.deleteErrorCode(errorCodeId);   // throws 404 if not found
+        return ResponseEntity.noContent().build();
+    }
+
+    // -------------------------------------------------------------------------
+    // Private helpers
+    // -------------------------------------------------------------------------
+
+    /** Maps all fields from DTO → entity (used for both create and update). */
+    private ErrorCode mapDtoToEntity(ErrorCode target, ErrorCodeDTO dto) {
+        target.setErrorCodeId(dto.getErrorCodeId());
+        target.setConditionId(dto.getConditionId());
+        target.setComponent(dto.getComponent());
+        target.setSeverity(dto.getSeverity());
+        target.setCallhome(dto.getCallhome());
+        target.setAlertName(dto.getAlertName());
+        target.setDescription(dto.getDescription());
+        target.setRca(dto.getRca());
+        target.setCorrectiveAction(dto.getCorrectiveAction());
+        target.setEventSource(dto.getEventSource());
+        target.setAlertType(dto.getAlertType());
+        return target;
     }
 }

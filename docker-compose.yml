@@ -1,0 +1,32 @@
+# docker-compose for Error Code Manager
+# Persists the H2 database to a named volume so data survives container restarts.
+# Binds the app to localhost only — put a reverse proxy (Caddy/nginx) in front for TLS.
+services:
+  app:
+    build: .
+    container_name: error-code-manager
+    restart: unless-stopped
+    # Bind to 127.0.0.1 so the app is NOT directly reachable on the public IP.
+    # Remove the 127.0.0.1 prefix only if you intentionally want it public.
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # Point H2 at the mounted volume
+      SPRING_DATASOURCE_URL: "jdbc:h2:file:/data/errorCodeManagerDB;AUTO_SERVER=TRUE"
+      SPRING_DATASOURCE_USERNAME: sa
+      # Override this with a real secret in production (e.g. via an .env file)
+      SPRING_DATASOURCE_PASSWORD: "${DB_PASSWORD:-change-me}"
+      # Lock down the H2 web console in production
+      SPRING_H2_CONSOLE_ENABLED: "false"
+    volumes:
+      - ecm-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  ecm-data:

@@ -26,7 +26,7 @@ public class ErrorCodeDTO {
     @Size(max = 2000)
     private String severity;
 
-    @Size(max = 10, message = "callhome must be 'YES' or 'NO'")
+    @Size(max = 50)
     private String callhome;
 
     @Size(max = 2000)

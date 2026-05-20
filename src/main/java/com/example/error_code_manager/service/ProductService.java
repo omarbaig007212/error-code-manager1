@@ -10,14 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Changes from original:
- *  - Added @Transactional to all write operations.
- *  - deleteProduct now throws ResourceNotFoundException (404) instead of silently
- *    letting Spring Data throw EmptyResultDataAccessException (500).
- *  - Renamed internal save call in updateProduct path from createProduct → save
- *    (naming was misleading; now a dedicated saveProduct method is used).
- */
 @Service
 @RequiredArgsConstructor
 public class ProductService {
@@ -40,13 +32,15 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
     }
 
-    /** Create a new product. */
     @Transactional
     public Product createProduct(Product product) {
+        if (productRepository.existsByNameIgnoreCase(product.getName())) {
+            throw new IllegalArgumentException(
+                    "A product named '" + product.getName() + "' already exists.");
+        }
         return productRepository.save(product);
     }
 
-    /** Update an existing product — throws 404 if not found. */
     @Transactional
     public Product updateProduct(Integer productId, Product updatedProduct) {
         Product existing = getProductByIDOrThrow(productId);
@@ -54,7 +48,6 @@ public class ProductService {
         return productRepository.save(existing);
     }
 
-    /** Delete by ID — throws 404 if not found. */
     @Transactional
     public void deleteProduct(Integer productId) {
         if (!productRepository.existsById(productId)) {

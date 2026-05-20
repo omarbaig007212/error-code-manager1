@@ -16,7 +16,9 @@ import java.util.stream.Collectors;
  * Previously, only ErrorCodeController had a local @ExceptionHandler — now all
  * error handling is consolidated here, returning a consistent JSON body.
  */
-@RestControllerAdvice
+// Scoped to the controller package so it never intercepts framework endpoints
+// such as Spring Boot Actuator (/actuator/health) or Swagger UI.
+@RestControllerAdvice(basePackages = "com.example.error_code_manager.controller")
 @Slf4j
 public class GlobalExceptionHandler {
 

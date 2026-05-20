@@ -5,45 +5,54 @@ import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
-import jakarta.persistence.CascadeType;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.JoinTable;
-import jakarta.persistence.ManyToMany;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.Table;
-import lombok.Data;
+import jakarta.persistence.*;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.Setter;
+import lombok.ToString;
 
 @Entity
-@Table(name = "versions")
-@Data
+@Table(name = "versions", indexes = {
+    @Index(name = "idx_version_product", columnList = "product_id")
+})
+@Getter
+@Setter
+@EqualsAndHashCode(onlyExplicitlyIncluded = true)
+@ToString(exclude = {"product", "errorCodes"})
 public class Version {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer versionId;  // Keep as Integer since it's auto-generated
-    
-    private String versionNumber;  // Changed from Integer to String
-    
+    @EqualsAndHashCode.Include
+    private Integer versionId;
+
+    @Column(nullable = false, length = 50)
+    private String versionNumber;
+
+    // @ManyToOne defaults to EAGER — left as default so it serializes correctly.
     @ManyToOne
-    @JoinColumn(name = "product_id")
+    @JoinColumn(name = "product_id", nullable = false)
     @JsonIgnoreProperties("versions")
     private Product product;
-    
+
+    // Version owns the join table. No cascade REMOVE: deleting a Version must not
+    // delete shared ErrorCode rows. Deleting a Version DOES auto-remove its own
+    // join-table rows because it is the owning side.
     @ManyToMany(cascade = {CascadeType.MERGE, CascadeType.PERSIST})
     @JoinTable(
         name = "version_error_code",
-        joinColumns = @JoinColumn(name = "version_id"),
+        joinColumns        = @JoinColumn(name = "version_id"),
         inverseJoinColumns = @JoinColumn(name = "error_code_id", referencedColumnName = "id")
     )
     @JsonIgnoreProperties("versions")
     private List<ErrorCode> errorCodes = new ArrayList<>();
 
     public void addErrorCode(ErrorCode errorCode) {
-        this.errorCodes.add(errorCode);
-        errorCode.getVersions().add(this);
+        // Safe now that equals/hashCode are id-based (no recursion).
+        if (!this.errorCodes.contains(errorCode)) {
+            this.errorCodes.add(errorCode);
+            errorCode.getVersions().add(this);
+        }
     }
 
     public void removeErrorCode(ErrorCode errorCode) {

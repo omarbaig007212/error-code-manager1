@@ -1,6 +1,7 @@
 package com.example.error_code_manager.service;
 
 import com.example.error_code_manager.dto.ErrorCodeDTO;
+import com.example.error_code_manager.dto.SearchResponseDTO;
 import com.example.error_code_manager.entity.ErrorCode;
 import com.example.error_code_manager.entity.Version;
 import com.example.error_code_manager.exception.ResourceNotFoundException;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -19,25 +21,33 @@ public class ErrorCodeService {
 
     private final ErrorCodeRepository errorCodeRepository;
 
+    public static final Set<String> SEARCHABLE_FIELDS = Set.of(
+        // Core
+        "errorCodeId", "conditionId", "eventCode",
+        // Classification
+        "component", "severity", "callhome", "eventSource", "alertType",
+        "obsoleteEvent", "defaultEvent",
+        // Timing
+        "resendTimeout", "thresholdCount", "thresholdInterval",
+        // Content
+        "alertName", "description", "internalDescription", "formatString", "arguments",
+        // Resolution
+        "rca", "internalRca", "correctiveAction", "internalRemedy"
+    );
+
+    // ── Read ──────────────────────────────────────────────────────────────────
+
     @Transactional(readOnly = true)
     public List<ErrorCode> getAllErrorCodes() {
         return errorCodeRepository.findAll();
     }
 
-    /**
-     * Numeric PK first; if that yields nothing (or the id isn't numeric),
-     * fall back to the business errorCodeId. Mirrors the original lookup semantics.
-     */
     @Transactional(readOnly = true)
     public Optional<ErrorCode> getErrorCodeById(String id) {
         try {
             Optional<ErrorCode> byPk = errorCodeRepository.findById(Integer.parseInt(id));
-            if (byPk.isPresent()) {
-                return byPk;
-            }
-        } catch (NumberFormatException ignored) {
-            // not a numeric PK — fall through
-        }
+            if (byPk.isPresent()) return byPk;
+        } catch (NumberFormatException ignored) {}
         return errorCodeRepository.findFirstByErrorCodeId(id);
     }
 
@@ -67,6 +77,30 @@ public class ErrorCodeService {
         return errorCodeRepository.findByVersionsVersionId(versionId);
     }
 
+    // ── Search ────────────────────────────────────────────────────────────────
+
+    @Transactional(readOnly = true)
+    public SearchResponseDTO search(String query, String field) {
+        List<ErrorCode> matches = (field == null || field.isBlank())
+                ? errorCodeRepository.searchAllFields(buildPattern(query))
+                : searchByField(field, query);
+
+        // No limit — return all matching results
+        return new SearchResponseDTO(
+                query,
+                (field == null || field.isBlank()) ? null : field,
+                matches.size(),
+                false,
+                matches
+        );
+    }
+
+    public boolean isValidField(String field) {
+        return SEARCHABLE_FIELDS.contains(field);
+    }
+
+    // ── Write ─────────────────────────────────────────────────────────────────
+
     @Transactional
     public ErrorCode createErrorCode(ErrorCodeDTO dto) {
         ErrorCode ec = new ErrorCode();
@@ -81,40 +115,74 @@ public class ErrorCodeService {
         return errorCodeRepository.save(existing);
     }
 
-    /**
-     * Delete by numeric PK or business errorCodeId.
-     *
-     * THE FIX for "delete doesn't actually remove the row": before deleting the
-     * ErrorCode we unlink it from every Version using the OWNING side
-     * (Version.errorCodes). That clears the version_error_code join-table rows,
-     * so the subsequent DELETE no longer hits a foreign-key constraint and the
-     * row is genuinely removed. (Done here in the service rather than in a
-     * @PreRemove callback, which the JPA spec discourages for cross-entity edits.)
-     */
     @Transactional
     public void deleteErrorCode(String id) {
-        ErrorCode errorCode = getErrorCodeByIdOrThrow(id);   // PK then errorCodeId, 404 if absent
-
-        for (Version v : new ArrayList<>(errorCode.getVersions())) {
-            v.getErrorCodes().remove(errorCode);   // owning side -> removes join rows on flush
+        ErrorCode ec = getErrorCodeByIdOrThrow(id);
+        for (Version v : new ArrayList<>(ec.getVersions())) {
+            v.getErrorCodes().remove(ec);
         }
-        errorCode.getVersions().clear();
-
-        errorCodeRepository.delete(errorCode);
+        ec.getVersions().clear();
+        errorCodeRepository.delete(ec);
     }
 
-    // -------------------------------------------------------------------------
+    // ── Private helpers ───────────────────────────────────────────────────────
+
+    private static String buildPattern(String query) {
+        String escaped = query.toLowerCase()
+                .replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        return "%" + escaped + "%";
+    }
+
+    private List<ErrorCode> searchByField(String field, String query) {
+        return switch (field) {
+            case "errorCodeId"          -> errorCodeRepository.findByErrorCodeIdContainingIgnoreCase(query);
+            case "conditionId"          -> errorCodeRepository.findByConditionIdContainingIgnoreCase(query);
+            case "eventCode"            -> errorCodeRepository.findByEventCodeContainingIgnoreCase(query);
+            case "component"            -> errorCodeRepository.findByComponentContainingIgnoreCase(query);
+            case "severity"             -> errorCodeRepository.findBySeverityContainingIgnoreCase(query);
+            case "callhome"             -> errorCodeRepository.findByCallhomeContainingIgnoreCase(query);
+            case "eventSource"          -> errorCodeRepository.findByEventSourceContainingIgnoreCase(query);
+            case "alertType"            -> errorCodeRepository.findByAlertTypeContainingIgnoreCase(query);
+            case "obsoleteEvent"        -> errorCodeRepository.findByObsoleteEventContainingIgnoreCase(query);
+            case "defaultEvent"         -> errorCodeRepository.findByDefaultEventContainingIgnoreCase(query);
+            case "resendTimeout"        -> errorCodeRepository.findByResendTimeoutContainingIgnoreCase(query);
+            case "thresholdCount"       -> errorCodeRepository.findByThresholdCountContainingIgnoreCase(query);
+            case "thresholdInterval"    -> errorCodeRepository.findByThresholdIntervalContainingIgnoreCase(query);
+            case "alertName"            -> errorCodeRepository.findByAlertNameContainingIgnoreCase(query);
+            case "description"          -> errorCodeRepository.findByDescriptionContainingIgnoreCase(query);
+            case "internalDescription"  -> errorCodeRepository.findByInternalDescriptionContainingIgnoreCase(query);
+            case "formatString"         -> errorCodeRepository.findByFormatStringContainingIgnoreCase(query);
+            case "arguments"            -> errorCodeRepository.findByArgumentsContainingIgnoreCase(query);
+            case "rca"                  -> errorCodeRepository.findByRcaContainingIgnoreCase(query);
+            case "internalRca"          -> errorCodeRepository.findByInternalRcaContainingIgnoreCase(query);
+            case "correctiveAction"     -> errorCodeRepository.findByCorrectiveActionContainingIgnoreCase(query);
+            case "internalRemedy"       -> errorCodeRepository.findByInternalRemedyContainingIgnoreCase(query);
+            default -> throw new IllegalArgumentException("Unknown search field: " + field);
+        };
+    }
+
     private void mapDtoToEntity(ErrorCodeDTO dto, ErrorCode target) {
         target.setErrorCodeId(dto.getErrorCodeId());
         target.setConditionId(dto.getConditionId());
+        target.setEventCode(dto.getEventCode());
         target.setComponent(dto.getComponent());
         target.setSeverity(dto.getSeverity());
         target.setCallhome(dto.getCallhome());
-        target.setAlertName(dto.getAlertName());
-        target.setDescription(dto.getDescription());
-        target.setRca(dto.getRca());
-        target.setCorrectiveAction(dto.getCorrectiveAction());
         target.setEventSource(dto.getEventSource());
         target.setAlertType(dto.getAlertType());
+        target.setObsoleteEvent(dto.getObsoleteEvent());
+        target.setDefaultEvent(dto.getDefaultEvent());
+        target.setResendTimeout(dto.getResendTimeout());
+        target.setThresholdCount(dto.getThresholdCount());
+        target.setThresholdInterval(dto.getThresholdInterval());
+        target.setAlertName(dto.getAlertName());
+        target.setDescription(dto.getDescription());
+        target.setInternalDescription(dto.getInternalDescription());
+        target.setFormatString(dto.getFormatString());
+        target.setArguments(dto.getArguments());
+        target.setRca(dto.getRca());
+        target.setInternalRca(dto.getInternalRca());
+        target.setCorrectiveAction(dto.getCorrectiveAction());
+        target.setInternalRemedy(dto.getInternalRemedy());
     }
 }

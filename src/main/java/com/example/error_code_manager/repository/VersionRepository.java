@@ -4,12 +4,14 @@ import com.example.error_code_manager.entity.Product;
 import com.example.error_code_manager.entity.Version;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
 @Repository
-public interface VersionRepository extends JpaRepository<Version, Integer> {
+public interface VersionRepository extends JpaRepository<Version, Integer>,
+        JpaSpecificationExecutor<Version> {
 
     List<Version> findByProduct(Product product);
 

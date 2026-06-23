@@ -1,6 +1,7 @@
 package com.example.error_code_manager.exception;
 
 import lombok.extern.slf4j.Slf4j;
+import com.example.error_code_manager.exception.BadRequestException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -70,6 +71,20 @@ public class GlobalExceptionHandler {
         log.warn("Type mismatch: {}", msg);
         ApiErrorResponse body = new ApiErrorResponse(
                 HttpStatus.BAD_REQUEST.value(), "Bad Request", msg);
+        return ResponseEntity.badRequest().body(body);
+    }
+
+
+    /**
+     * 400 — Input validation errors from search or other explicit validation.
+     * Kept separate from IllegalArgumentException (which maps to 409 Conflict
+     * for business-logic violations like duplicate product names).
+     */
+    @ExceptionHandler(BadRequestException.class)
+    public ResponseEntity<ApiErrorResponse> handleBadRequest(BadRequestException ex) {
+        log.warn("Bad request: {}", ex.getMessage());
+        ApiErrorResponse body = new ApiErrorResponse(
+                HttpStatus.BAD_REQUEST.value(), "Bad Request", ex.getMessage());
         return ResponseEntity.badRequest().body(body);
     }
 

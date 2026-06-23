@@ -4,22 +4,23 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
-/**
- * DTO for creating / updating an ErrorCode.
- * Added: @NotBlank on errorCodeId; @Size limits on long text fields.
- */
 @Data
 public class ErrorCodeDTO {
 
     private Integer id;
 
+    // ── Core identification ───────────────────────────────────────────────────
     @NotBlank(message = "errorCodeId must not be blank")
-    @Size(max = 500, message = "errorCodeId must not exceed 500 characters")
+    @Size(max = 500)
     private String errorCodeId;
 
-    @Size(max = 2000)
+    @Size(max = 500)
     private String conditionId;
 
+    @Size(max = 50)
+    private String eventCode;
+
+    // ── Classification ────────────────────────────────────────────────────────
     @Size(max = 2000)
     private String component;
 
@@ -30,20 +31,53 @@ public class ErrorCodeDTO {
     private String callhome;
 
     @Size(max = 2000)
+    private String eventSource;
+
+    @Size(max = 2000)
+    private String alertType;
+
+    @Size(max = 10)
+    private String obsoleteEvent;
+
+    @Size(max = 10)
+    private String defaultEvent;
+
+    // ── Timing / threshold ────────────────────────────────────────────────────
+    @Size(max = 20)
+    private String resendTimeout;
+
+    @Size(max = 20)
+    private String thresholdCount;
+
+    @Size(max = 20)
+    private String thresholdInterval;
+
+    // ── Alert content ─────────────────────────────────────────────────────────
+    @Size(max = 2000)
     private String alertName;
 
     @Size(max = 2000)
     private String description;
 
     @Size(max = 2000)
+    private String internalDescription;
+
+    @Size(max = 500)
+    private String formatString;
+
+    @Size(max = 500)
+    private String arguments;
+
+    // ── Resolution ────────────────────────────────────────────────────────────
+    @Size(max = 2000)
     private String rca;
+
+    @Size(max = 2000)
+    private String internalRca;
 
     @Size(max = 2000)
     private String correctiveAction;
 
     @Size(max = 2000)
-    private String eventSource;
-
-    @Size(max = 2000)
-    private String alertType;
+    private String internalRemedy;
 }

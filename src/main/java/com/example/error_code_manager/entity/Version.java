@@ -26,7 +26,7 @@ public class Version {
     @EqualsAndHashCode.Include
     private Integer versionId;
 
-    @Column(nullable = false, length = 50)
+    @Column(nullable = false, length = 100)
     private String versionNumber;
 
     // @ManyToOne defaults to EAGER — left as default so it serializes correctly.

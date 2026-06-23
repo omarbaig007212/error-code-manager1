@@ -17,16 +17,20 @@ services:
       SPRING_DATASOURCE_USERNAME: sa
       # Override this with a real secret in production (e.g. via an .env file)
       SPRING_DATASOURCE_PASSWORD: "${DB_PASSWORD:-change-me}"
+      # Bearer token required for all POST/PUT/DELETE endpoints.
+      # Set this in a .env file alongside docker-compose.yml:
+      #   ECM_API_TOKEN=your-strong-secret-here
+      ECM_API_TOKEN: "${ECM_API_TOKEN:-CHANGE-ME-SET-IN-DOT-ENV}"
       # Lock down the H2 web console in production
       SPRING_H2_CONSOLE_ENABLED: "false"
     volumes:
       - ecm-data:/data
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/products"]
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 40s
+      start_period: 60s
 
 volumes:
   ecm-data:

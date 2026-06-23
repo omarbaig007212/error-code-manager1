@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -20,12 +19,6 @@ public class ProductService {
     public List<Product> getAllProducts() {
         return productRepository.findAll();
     }
-
-    @Transactional(readOnly = true)
-    public Optional<Product> getProductByID(Integer productId) {
-        return productRepository.findById(productId);
-    }
-
     @Transactional(readOnly = true)
     public Product getProductByIDOrThrow(Integer productId) {
         return productRepository.findById(productId)
@@ -44,7 +37,14 @@ public class ProductService {
     @Transactional
     public Product updateProduct(Integer productId, Product updatedProduct) {
         Product existing = getProductByIDOrThrow(productId);
-        existing.setName(updatedProduct.getName());
+        // Guard against renaming to an already-used name (would cause DB constraint violation)
+        String newName = updatedProduct.getName();
+        if (!existing.getName().equalsIgnoreCase(newName)
+                && productRepository.existsByNameIgnoreCase(newName)) {
+            throw new IllegalArgumentException(
+                    "A product named '" + newName + "' already exists.");
+        }
+        existing.setName(newName);
         return productRepository.save(existing);
     }
 

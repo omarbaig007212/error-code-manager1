@@ -19,8 +19,6 @@ import lombok.ToString;
 })
 @Getter
 @Setter
-// Identity-based equals/hashCode — avoids the infinite recursion that @Data
-// would cause over the bidirectional 'versions' relationship.
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 @ToString(exclude = "versions")
 public class ErrorCode {
@@ -30,14 +28,17 @@ public class ErrorCode {
     @EqualsAndHashCode.Include
     private Integer id;
 
-    // Business identifier — NOT unique; the same code can appear in multiple versions.
-    // Data max observed: 366 chars.
+    // ── Core identification ───────────────────────────────────────────────────
     @Column(length = 500)
     private String errorCodeId;
 
-    @Column(length = 2000)
+    @Column(length = 500)
     private String conditionId;
 
+    @Column(length = 50)
+    private String eventCode;
+
+    // ── Classification ────────────────────────────────────────────────────────
     @Column(length = 2000)
     private String component;
 
@@ -48,23 +49,57 @@ public class ErrorCode {
     private String callhome;
 
     @Column(length = 2000)
+    private String eventSource;
+
+    @Column(length = 2000)
+    private String alertType;
+
+    @Column(length = 10)
+    private String obsoleteEvent;
+
+    @Column(length = 10)
+    private String defaultEvent;
+
+    // ── Timing / threshold ────────────────────────────────────────────────────
+    @Column(length = 20)
+    private String resendTimeout;
+
+    @Column(length = 20)
+    private String thresholdCount;
+
+    @Column(length = 20)
+    private String thresholdInterval;
+
+    // ── Alert content ─────────────────────────────────────────────────────────
+    @Column(length = 2000)
     private String alertName;
 
     @Column(length = 2000)
     private String description;
 
     @Column(length = 2000)
+    private String internalDescription;
+
+    @Column(length = 500)
+    private String formatString;
+
+    @Column(length = 500)
+    private String arguments;
+
+    // ── Resolution ────────────────────────────────────────────────────────────
+    @Column(length = 2000)
     private String rca;
+
+    @Column(length = 2000)
+    private String internalRca;
 
     @Column(length = 2000)
     private String correctiveAction;
 
     @Column(length = 2000)
-    private String eventSource;
+    private String internalRemedy;
 
-    @Column(length = 2000)
-    private String alertType;
-
+    // ── Relationship ──────────────────────────────────────────────────────────
     @ManyToMany(mappedBy = "errorCodes", cascade = {CascadeType.MERGE, CascadeType.PERSIST})
     @JsonIgnoreProperties("errorCodes")
     private List<Version> versions = new ArrayList<>();

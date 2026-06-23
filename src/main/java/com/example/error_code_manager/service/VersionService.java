@@ -9,7 +9,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
 /**
  * Changes from original:
@@ -28,12 +27,6 @@ public class VersionService {
     public List<Version> getAllVersions() {
         return versionRepository.findAll();
     }
-
-    @Transactional(readOnly = true)
-    public Optional<Version> getVersionById(Integer versionId) {
-        return versionRepository.findById(versionId);
-    }
-
     @Transactional(readOnly = true)
     public Version getVersionByIdOrThrow(Integer versionId) {
         return versionRepository.findById(versionId)

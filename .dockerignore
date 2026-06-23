@@ -1,0 +1,41 @@
+# =============================================================================
+# .dockerignore — files excluded from the Docker build context
+#
+# Only the Maven build files (pom.xml, mvnw, .mvn/, src/) are needed.
+# Everything else is excluded so the build context sent to the Docker daemon
+# is small and the build is fast.
+# =============================================================================
+
+# Maven build output — always stale, never needed inside Docker
+target/
+
+# Data and loader files — used at runtime by the Python scripts, not by Maven
+*.json
+*.py
+*.sh
+*.xlsx
+*.pdf
+*.txt
+*.md
+
+# Docker files themselves (no reason to include them in the image)
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# IDE project files
+.idea/
+.vscode/
+*.iml
+*.iws
+*.ipr
+
+# OS noise
+.DS_Store
+Thumbs.db
+__pycache__/
+
+# Git history (can be hundreds of MB in large repos)
+.git/
+.gitignore
+.gitattributes

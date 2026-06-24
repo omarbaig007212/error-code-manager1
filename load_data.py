@@ -40,6 +40,8 @@ PRODUCTS = {
         "7.1EventsAndAlerts": "7.1EventsandAlerts.json",
         "8.0EventsAndAlerts": "8.0Events&Alerts.json",
         "9.0EventsAndAlerts": "9.0Events&Alerts.json",
+        "9.1EventsAndAlerts": "9.1EventsAndAlerts.json",
+        "9.2EventsAndAlerts": "9.2EventsAndAlerts.json"
     },
     "VPLEX": {
         "6.2EventsAndAlerts": "6.2VPLEX.json",

@@ -1,69 +1,27 @@
-# =============================================================================
-# Error Code Manager — Dockerfile
-#
-# Three-stage build:
-#   1. builder   — Maven compiles the app and downloads dependencies
-#   2. extractor — Spring Boot layertools splits the JAR into cache-friendly layers
-#   3. runtime   — Minimal JRE image with only what the app needs to run
-#
-# Why three stages?
-#   Layertools separates stable dependencies (rarely change, ~50 MB) from your
-#   application code (changes every build, ~200 KB). After the first push, only
-#   the tiny application layer needs to be uploaded/downloaded on each deploy.
-# =============================================================================
-
-# ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jdk-alpine AS builder
-
-WORKDIR /build
-
-# Copy Maven wrapper + POM first so the dependency download is a cached layer.
-# This layer is only re-executed when pom.xml changes — not on every code change.
-COPY mvnw mvnw.cmd pom.xml ./
-COPY .mvn .mvn
-RUN chmod +x mvnw && ./mvnw dependency:go-offline -B
-
-# Copy source and build. -DskipTests because tests run against a live server.
-COPY src src
-RUN ./mvnw package -DskipTests -B
-
-
-# ── Stage 2: Extract layers ───────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine AS extractor
 
 WORKDIR /extracted
 
-# Wildcard avoids hardcoding the version number (e.g. 0.0.1-SNAPSHOT).
-COPY --from=builder /build/target/*.jar app.jar
+COPY target/*.jar app.jar
 
-# Split the JAR into four layers ordered by how often they change:
-#   dependencies/           — third-party JARs (stable)
-#   spring-boot-loader/     — Spring Boot launcher classes (stable)
-#   snapshot-dependencies/  — SNAPSHOT JARs (occasionally change)
-#   application/            — your compiled code (changes every build)
 RUN java -Djarmode=layertools -jar app.jar extract
 
 
-# ── Stage 3: Runtime ──────────────────────────────────────────────────────────
+# ── Stage 2: Runtime 
 FROM eclipse-temurin:21-jre-alpine AS runtime
 
-# ── Security: create a dedicated non-root user ────────────────────────────────
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
 # ── H2 data directory ─────────────────────────────────────────────────────────
-# Must be created as root before we switch to appuser so the user owns it.
-# docker-compose mounts a named volume at /data for persistence across restarts.
-RUN mkdir -p /data && chown appuser:appgroup /data
+RUN mkdir -p /app/data && chown appuser:appgroup /app/data
 
 WORKDIR /app
 
-# ── Copy layers (most stable first so Docker can cache them) ──────────────────
 COPY --from=extractor --chown=appuser:appgroup /extracted/dependencies/          ./
 COPY --from=extractor --chown=appuser:appgroup /extracted/spring-boot-loader/    ./
 COPY --from=extractor --chown=appuser:appgroup /extracted/snapshot-dependencies/ ./
 COPY --from=extractor --chown=appuser:appgroup /extracted/application/           ./
 
-# ── Drop privileges ────────────────────────────────────────────────────────────
 USER appuser
 
 # ── JVM tuning ─────────────────────────────────────────────────────────────────

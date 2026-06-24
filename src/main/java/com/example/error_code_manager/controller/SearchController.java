@@ -11,6 +11,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/search")
 @Tag(name = "Universal Search", description = "Search across all entity types with multiple matching modes")
@@ -19,12 +24,24 @@ public class SearchController {
 
     private final UniversalSearchService searchService;
 
+    /** Enum-filter fields that can be passed as comma-separated values */
+    private static final List<String> ENUM_FILTER_FIELDS = List.of(
+        "severity", "callhome", "obsoleteEvent", "defaultEvent", "eventSource", "alertType"
+    );
 
     @GetMapping
     @Operation(
         summary = "Universal search across all entities and all fields",
         description = """
             Searches ErrorCodes, Products, and Versions with six matching modes.
+
+            **Enum filters** — pass comma-separated values to narrow by field:
+            - `severity`     — CRITICAL, ERROR, WARNING, INFO
+            - `callhome`     — YES, NO
+            - `obsoleteEvent`— YES, NO
+            - `defaultEvent` — TRUE, FALSE
+            - `eventSource`  — CLUSTER, DIRECTOR, SYSTEM
+            - `alertType`    — Operational, Alarm
 
             **Modes**
             | mode        | behaviour |
@@ -35,37 +52,6 @@ public class SearchController {
             | `EXACT`     | field equals the term exactly (case-insensitive) |
             | `WILDCARD`  | `*` = any chars, `?` = one char; `%` and `_` are literals |
             | `REGEX`     | full Java regex; case-sensitive unless you add `(?i)` |
-
-            **Type filter** (`type`) — omit to search all entity types:
-            - `errorCode` — 11 text fields
-            - `product` — name
-            - `version` — versionNumber
-
-            **Field filter** (`field`) — omit to search all fields within the type(s).
-            When used without `type`, only entity types that have that field are searched.
-
-            **All modes are case-insensitive except REGEX.**
-            For case-insensitive regex, prepend `(?i)`: `(?i)director.*port`
-
-            **Wildcard examples**
-            - `v7*` — any code starting with v7
-            - `v7?.0*` — v70.0…, v71.0…, etc.
-            - `*memory*` — same as CONTAINS "memory"
-            - `director?` — exactly one char after "director"
-
-            **Regex examples**
-            - `v7[01]-\\\\d+` — matches v70-NNN or v71-NNN (case-sensitive)
-            - `(?i)crit(ical)?` — matches CRITICAL, Critical, CRIT, Crit, etc.
-            - `^DIRECTOR$` — exact match for DIRECTOR only
-
-            **Known limitations**
-            - Some records contain OCR artefacts (`DIRECTO R` instead of `DIRECTOR`).
-              These are data quality issues; the search cannot bridge broken words.
-            - REGEX uses H2's `REGEXP_LIKE`, which uses Java regex syntax.
-            - Search is on entity's own text fields only — version number of an error
-              code's associated version is not searched (use `type=version` for that).
-            - Unicode case folding is ASCII-only in H2; non-ASCII chars may not
-              fold correctly in case-insensitive modes.
             """
     )
     public ResponseEntity<UniversalSearchResultDTO> search(
@@ -79,11 +65,27 @@ public class SearchController {
         @Parameter(description = "Entity type to search. Omit for all. Values: errorCode, product, version")
         @RequestParam(required = false) String type,
 
-        @Parameter(description = "Field to search within the type(s). Omit to search all fields. " +
-                   "ErrorCode: errorCodeId, conditionId, component, severity, callhome, alertName, " +
-                   "description, rca, correctiveAction, eventSource, alertType. " +
-                   "Product: name. Version: versionNumber.")
-        @RequestParam(required = false) String field
+        @Parameter(description = "Field to search within the type(s). Omit to search all fields.")
+        @RequestParam(required = false) String field,
+
+        // Enum filters — each accepts one or more comma-separated values
+        @Parameter(description = "Filter by severity: CRITICAL, ERROR, WARNING, INFO (comma-separated)")
+        @RequestParam(required = false) String severity,
+
+        @Parameter(description = "Filter by callhome: YES, NO (comma-separated)")
+        @RequestParam(required = false) String callhome,
+
+        @Parameter(description = "Filter by obsoleteEvent: YES, NO (comma-separated)")
+        @RequestParam(required = false) String obsoleteEvent,
+
+        @Parameter(description = "Filter by defaultEvent: TRUE, FALSE (comma-separated)")
+        @RequestParam(required = false) String defaultEvent,
+
+        @Parameter(description = "Filter by eventSource: CLUSTER, DIRECTOR, SYSTEM (comma-separated)")
+        @RequestParam(required = false) String eventSource,
+
+        @Parameter(description = "Filter by alertType: Operational, Alarm (comma-separated)")
+        @RequestParam(required = false) String alertType
 
     ) {
         // ── Validate q ──
@@ -112,12 +114,31 @@ public class SearchController {
                 UniversalSearchService.VALID_TYPES);
         }
 
+        // ── Build enum filter map ──
+        Map<String, List<String>> enumFilters = new HashMap<>();
+        addEnumFilter(enumFilters, "severity",      severity);
+        addEnumFilter(enumFilters, "callhome",       callhome);
+        addEnumFilter(enumFilters, "obsoleteEvent",  obsoleteEvent);
+        addEnumFilter(enumFilters, "defaultEvent",   defaultEvent);
+        addEnumFilter(enumFilters, "eventSource",    eventSource);
+        addEnumFilter(enumFilters, "alertType",      alertType);
+
         // ── Normalise empties ──
         String effectiveType  = (type  != null && type.isBlank())  ? null : type;
         String effectiveField = (field != null && field.isBlank()) ? null : field;
 
         return ResponseEntity.ok(
-            searchService.search(q.trim(), searchMode, effectiveType, effectiveField)
+            searchService.search(q.trim(), searchMode, effectiveType, effectiveField, enumFilters)
         );
+    }
+
+    private void addEnumFilter(Map<String, List<String>> map, String key, String value) {
+        if (value != null && !value.isBlank()) {
+            List<String> vals = Arrays.stream(value.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+            if (!vals.isEmpty()) map.put(key, vals);
+        }
     }
 }

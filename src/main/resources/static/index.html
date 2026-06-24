@@ -16,7 +16,7 @@
         <i class="bi bi-bug-fill fs-5"></i>
         <div>
             <div class="fw-semibold lh-1">Error Code Manager</div>
-            <div class="lh-1" style="font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.45);margin-top:2px">by Zee</div>
+            <div class="lh-1" style="font-size:0.62rem;letter-spacing:0.06em;color:rgba(255,255,255,0.45);margin-top:2px">by Fatima Begun</div>
         </div>
     </span>
     <span id="nav-status" class="small"></span>
@@ -66,18 +66,6 @@
         <div class="filter-bar px-3 py-2 border-top d-flex gap-3 flex-wrap align-items-end">
             <div>
                 <label class="filter-label mb-1 d-block">
-                    <i class="bi bi-collection me-1"></i>Search in
-                    <span class="filter-sublabel">entity type</span>
-                </label>
-                <select class="form-select form-select-sm" id="type-select" style="min-width:200px">
-                    <option value="">All types — error codes, products &amp; versions</option>
-                    <option value="errorCode">Error codes only</option>
-                    <option value="product">Products only</option>
-                    <option value="version">Versions only</option>
-                </select>
-            </div>
-            <div>
-                <label class="filter-label mb-1 d-block">
                     <i class="bi bi-columns-gap me-1"></i>In field
                     <span class="filter-sublabel">leave blank to search all fields</span>
                 </label>
@@ -89,15 +77,7 @@
                         <option value="eventCode">Event code</option>
                     </optgroup>
                     <optgroup label="Error code — classification">
-                        <option value="severity">Severity — CRITICAL · WARNING · ERROR · INFO</option>
                         <option value="component">Component</option>
-                        <option value="eventSource">Event source — CLUSTER · DIRECTOR · SYSTEM</option>
-                        <option value="alertType">Alert type — Operational · Alarm</option>
-                        <option value="callhome">Call home — YES · NO</option>
-                        <option value="obsoleteEvent">Obsolete event — YES · NO</option>
-                        <option value="defaultEvent">Default event — TRUE · FALSE</option>
-                    </optgroup>
-                    <optgroup label="Error code — timing">
                         <option value="resendTimeout">Resend timeout</option>
                         <option value="thresholdCount">Threshold count</option>
                         <option value="thresholdInterval">Threshold interval</option>
@@ -128,6 +108,15 @@
                     <i class="bi bi-hash me-1"></i>Find by ID
                 </button>
             </div>
+        </div>
+
+        <!-- Enum multi-select filter tabs -->
+        <div class="enum-filter-bar px-3 py-2 border-top">
+            <div class="filter-label mb-2">
+                <i class="bi bi-funnel me-1"></i>Filter by value
+                <span class="filter-sublabel">select one or more values to narrow results — combine with search above</span>
+            </div>
+            <div id="enum-filter-tabs" class="d-flex flex-wrap gap-3"></div>
         </div>
 
         <!-- Mode hint bar -->
@@ -321,7 +310,17 @@
         </div>
     </div>
 </div>
-
+<!-- Footer -->
+<footer class="text-center py-4 mt-4" style="
+    background: #0d6efd;
+    color: white;
+    font-size: 1.1rem;
+    font-weight: 500;
+    letter-spacing: 0.03em;
+">
+    <i class="bi bi-code-slash me-2"></i>
+    Created by Fatima Begun
+</footer>
 <!-- Toast container -->
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="toast-container"></div>
 

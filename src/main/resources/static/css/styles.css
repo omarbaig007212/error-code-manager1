@@ -330,3 +330,67 @@ mark {
 
 /* ---- Empty / idle states ---------------------------------- */
 .empty-state { color:#8a9ab5; font-size:0.85rem; padding: 1.5rem 0; }
+
+/* ── Enum filter tabs ────────────────────────────────────────────────────────── */
+.enum-filter-bar {
+    background: #f8faff;
+    border-top: 1px solid #e2e8f0;
+}
+
+.enum-filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.enum-filter-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.enum-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.enum-pill {
+    padding: 3px 10px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    border: 1.5px solid #cbd5e1;
+    border-radius: 20px;
+    background: #fff;
+    color: #475569;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.enum-pill:hover {
+    border-color: #0d6efd;
+    color: #0d6efd;
+    background: #eff6ff;
+}
+
+.enum-pill.active {
+    background: #0d6efd;
+    border-color: #0d6efd;
+    color: #fff;
+    box-shadow: 0 1px 4px rgba(13,110,253,0.3);
+}
+
+/* Severity-specific active colours */
+.enum-pill[data-value="CRITICAL"].active  { background: #dc2626; border-color: #dc2626; }
+.enum-pill[data-value="ERROR"].active     { background: #ea580c; border-color: #ea580c; }
+.enum-pill[data-value="WARNING"].active   { background: #d97706; border-color: #d97706; }
+.enum-pill[data-value="INFO"].active      { background: #0891b2; border-color: #0891b2; }
+.enum-pill[data-value="YES"].active       { background: #16a34a; border-color: #16a34a; }
+.enum-pill[data-value="NO"].active        { background: #6b7280; border-color: #6b7280; }
+.enum-pill[data-value="TRUE"].active      { background: #7c3aed; border-color: #7c3aed; }
+.enum-pill[data-value="FALSE"].active     { background: #9ca3af; border-color: #9ca3af; }
+.enum-pill[data-value="Alarm"].active     { background: #b91c1c; border-color: #b91c1c; }

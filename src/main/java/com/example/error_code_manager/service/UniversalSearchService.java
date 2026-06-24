@@ -10,10 +10,13 @@ import com.example.error_code_manager.repository.ProductRepository;
 import com.example.error_code_manager.repository.VersionRepository;
 import com.example.error_code_manager.search.SearchMode;
 import com.example.error_code_manager.search.SearchSpecification;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,28 +32,18 @@ public class UniversalSearchService {
 
     // ── Field metadata ────────────────────────────────────────────────────────
 
-    /** All text fields on ErrorCode that can be searched. */
     public static final List<String> ERROR_CODE_FIELDS = List.of(
-        // Core
         "errorCodeId", "conditionId", "eventCode",
-        // Classification
         "component", "severity", "callhome", "eventSource", "alertType",
         "obsoleteEvent", "defaultEvent",
-        // Timing
         "resendTimeout", "thresholdCount", "thresholdInterval",
-        // Content
         "alertName", "description", "internalDescription", "formatString", "arguments",
-        // Resolution
         "rca", "internalRca", "correctiveAction", "internalRemedy"
     );
 
-    /** All text fields on Product that can be searched. */
     public static final List<String> PRODUCT_FIELDS = List.of("name");
-
-    /** All text fields on Version that can be searched. */
     public static final List<String> VERSION_FIELDS = List.of("versionNumber");
 
-    /** Reverse-lookup: which entity types have a given field name. */
     private static final Map<String, List<String>> FIELD_TO_TYPES = buildFieldToTypes();
 
     private static Map<String, List<String>> buildFieldToTypes() {
@@ -61,7 +54,6 @@ public class UniversalSearchService {
         return Map.copyOf(map);
     }
 
-    /** All valid type strings accepted by the endpoint. */
     public static final Set<String> VALID_TYPES = Set.of("errorCode", "product", "version");
 
     // ── Main search entry point ───────────────────────────────────────────────
@@ -69,23 +61,23 @@ public class UniversalSearchService {
     /**
      * Runs a search across the requested entity type(s) and returns a grouped result.
      *
-     * @param query  the search term (caller guarantees non-blank)
-     * @param mode   matching strategy
-     * @param type   entity type to search, or {@code null} for all types
-     * @param field  specific field to search, or {@code null} for all fields in the type
+     * @param query       the search term
+     * @param mode        matching strategy
+     * @param type        entity type to search, or {@code null} for all types
+     * @param field       specific field to search, or {@code null} for all fields
+     * @param enumFilters map of field → list of allowed values (IN filter, applied after text search)
      */
     @Transactional(readOnly = true)
     public UniversalSearchResultDTO search(String query, SearchMode mode,
-                                           String type, String field) {
+                                           String type, String field,
+                                           Map<String, List<String>> enumFilters) {
 
-        validateRegex(query, mode);   // fail fast on bad regex before hitting DB
+        validateRegex(query, mode);
 
-        // Which entity types to search, and which fields within each type
         boolean doErrorCode = (type == null || "errorCode".equals(type));
         boolean doProduct   = (type == null || "product".equals(type));
         boolean doVersion   = (type == null || "version".equals(type));
 
-        // If a specific field is requested without a type, narrow to types that have it
         if (field != null && type == null) {
             List<String> typesWithField = FIELD_TO_TYPES.get(field);
             if (typesWithField == null || typesWithField.isEmpty()) {
@@ -101,27 +93,26 @@ public class UniversalSearchService {
             doVersion   = typesWithField.contains("version");
         }
 
-        // Resolve fields per type (all fields, or the specified one if it exists)
-        List<String> ecFields  = doErrorCode ? resolveFields(field, ERROR_CODE_FIELDS, "errorCode") : List.of();
-        List<String> pFields   = doProduct   ? resolveFields(field, PRODUCT_FIELDS,    "product")   : List.of();
-        List<String> vFields   = doVersion   ? resolveFields(field, VERSION_FIELDS,    "version")   : List.of();
+        List<String> ecFields = doErrorCode ? resolveFields(field, ERROR_CODE_FIELDS, "errorCode") : List.of();
+        List<String> pFields  = doProduct   ? resolveFields(field, PRODUCT_FIELDS,    "product")   : List.of();
+        List<String> vFields  = doVersion   ? resolveFields(field, VERSION_FIELDS,    "version")   : List.of();
 
-        // Execute queries
-        List<ErrorCode> allEc = doErrorCode && !ecFields.isEmpty()
-            ? errorCodeRepository.findAll(SearchSpecification.build(query, ecFields, mode))
-            : List.of();
-        List<Product>  allP  = doProduct && !pFields.isEmpty()
+        // Build combined spec: text search AND enum filters (for ErrorCode)
+        List<ErrorCode> allEc = List.of();
+        if (doErrorCode && !ecFields.isEmpty()) {
+            Specification<ErrorCode> spec = SearchSpecification.build(query, ecFields, mode);
+            if (enumFilters != null && !enumFilters.isEmpty()) {
+                spec = spec.and(buildEnumFilterSpec(enumFilters));
+            }
+            allEc = errorCodeRepository.findAll(spec);
+        }
+
+        List<Product> allP = doProduct && !pFields.isEmpty()
             ? productRepository.findAll(SearchSpecification.build(query, pFields, mode))
             : List.of();
-        List<Version>  allV  = doVersion && !vFields.isEmpty()
+        List<Version> allV = doVersion && !vFields.isEmpty()
             ? versionRepository.findAll(SearchSpecification.build(query, vFields, mode))
             : List.of();
-
-        // No limit — return all matching results
-        boolean limitApplied  = false;
-        List<ErrorCode> ecOut = allEc;
-        List<Product>  pOut   = allP;
-        List<Version>  vOut   = allV;
 
         var breakdown = new UniversalSearchResultDTO.Breakdown(
             allEc.size(), allP.size(), allV.size(),
@@ -134,18 +125,43 @@ public class UniversalSearchService {
             type,
             field,
             breakdown,
-            limitApplied,
-            ecOut, pOut, vOut
+            false,
+            allEc, allP, allV
         );
+    }
+
+    // ── Enum filter spec builder ──────────────────────────────────────────────
+
+    /**
+     * Builds a JPA Specification that ANDs together IN-predicates for each
+     * enum filter field.  Each field's values are OR-ed (IN clause).
+     * Fields with an empty value list are ignored (= match all).
+     */
+    private <T> Specification<T> buildEnumFilterSpec(Map<String, List<String>> enumFilters) {
+        return (root, cq, cb) -> {
+            List<Predicate> andPredicates = new ArrayList<>();
+            for (Map.Entry<String, List<String>> entry : enumFilters.entrySet()) {
+                String fieldName = entry.getKey();
+                List<String> allowedValues = entry.getValue();
+                if (allowedValues == null || allowedValues.isEmpty()) continue;
+                try {
+                    // Case-insensitive IN: LOWER(field) IN (lower(v1), lower(v2), ...)
+                    List<String> lowerValues = allowedValues.stream()
+                        .map(String::toLowerCase)
+                        .toList();
+                    Predicate inPredicate = cb.lower(root.get(fieldName)).in(lowerValues);
+                    andPredicates.add(inPredicate);
+                } catch (IllegalArgumentException ignored) {
+                    // Field doesn't exist on entity — skip silently
+                }
+            }
+            if (andPredicates.isEmpty()) return cb.conjunction();
+            return cb.and(andPredicates.toArray(new Predicate[0]));
+        };
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    /**
-     * If {@code field} is specified and valid for this entity type, returns a
-     * single-element list.  If field is null, returns all fields.  Throws if
-     * field is specified but doesn't belong to this type.
-     */
     private List<String> resolveFields(String field, List<String> allFields, String typeName) {
         if (field == null || field.isBlank()) return allFields;
         if (!allFields.contains(field)) {
@@ -157,10 +173,6 @@ public class UniversalSearchService {
         return List.of(field);
     }
 
-    /**
-     * For REGEX mode, validate the pattern syntax before sending it to the DB.
-     * An invalid Java regex would surface as an opaque DB error otherwise.
-     */
     private void validateRegex(String query, SearchMode mode) {
         if (mode == SearchMode.REGEX) {
             try {

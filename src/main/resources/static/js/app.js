@@ -13,6 +13,20 @@ let sortCol = null;
 let sortAsc = true;
 let activeMode = 'CONTAINS';
 
+// ── Enum filter options ───────────────────────────────────────────────────────
+const ENUM_FILTERS = {
+    severity:     { label: 'Severity',      values: ['CRITICAL','ERROR','WARNING','INFO'] },
+    callhome:     { label: 'Call Home',     values: ['YES','NO'] },
+    // obsoleteEvent:{ label: 'Obsolete',      values: ['YES','NO'] },
+    // defaultEvent: { label: 'Default Event', values: ['TRUE','FALSE'] },
+    // eventSource:  { label: 'Event Source',  values: ['CLUSTER','DIRECTOR','SYSTEM'] },
+    // alertType:    { label: 'Alert Type',    values: ['Operational','Alarm'] },
+};
+// active selections per field — empty Set = no filter (match all)
+const activeEnumFilters = Object.fromEntries(
+    Object.keys(ENUM_FILTERS).map(k => [k, new Set()])
+);
+
 // ── Mode definitions ─────────────────────────────────────────────────────────
 const MODES = [
     {
@@ -23,24 +37,6 @@ const MODES = [
         hint: '<strong>Contains</strong> — finds records where any part of the field includes your term. Case-insensitive.',
         when: 'Best for most searches — use when you remember part of a word, description, or code.',
         examples: ['memory', 'DIRECTOR', 'threshold', 'CRITICAL'],
-    },
-    {
-        id: 'STARTS_WITH',
-        name: 'Starts with',
-        pattern: 'abc…',
-        desc: 'field begins with term',
-        hint: '<strong>Starts with</strong> — field must begin with your term. Case-insensitive.',
-        when: 'Use for code prefixes (<code>v70-</code>), version numbers (<code>7.0</code>), or alert name starts.',
-        examples: ['v70-', 'v7', '7.0Events', 'High'],
-    },
-    {
-        id: 'ENDS_WITH',
-        name: 'Ends with',
-        pattern: '…abc',
-        desc: 'field ends with term',
-        hint: '<strong>Ends with</strong> — field must end with your term. Case-insensitive.',
-        when: 'Use when you know the end of a value — a suffix, keyword, or closing word.',
-        examples: ['Support', 'Alarm', 'leak', 'Operational'],
     },
     {
         id: 'EXACT',
@@ -60,15 +56,15 @@ const MODES = [
         when: 'Use when you know a pattern — e.g. <code>v7?-1</code> matches v70-1 and v71-1.',
         examples: ['v7*', 'v7?-1', '*memory*', '*Alarm'],
     },
-    {
-        id: 'REGEX',
-        name: 'Regex',
-        pattern: '/ab+c/',
-        desc: 'full Java regex pattern',
-        hint: '<strong>Regex</strong> — full Java regex via <code>REGEXP_LIKE</code>. <strong>Case-sensitive by default</strong> — prepend <code>(?i)</code> for case-insensitive matching. An invalid pattern returns a 400 error.',
-        when: 'Use for complex patterns: ranges, optional parts, alternation. E.g. <code>v7[01]-\\d+</code> matches all v70 and v71 codes.',
-        examples: ['(?i)crit(ical)?', 'v7[01]-\\d+', '(?i)dir.*port', '^DIRECTOR$'],
-    },
+    // {
+    //     id: 'REGEX',
+    //     name: 'Regex',
+    //     pattern: '/ab+c/',
+    //     desc: 'full Java regex pattern',
+    //     hint: '<strong>Regex</strong> — full Java regex via <code>REGEXP_LIKE</code>. <strong>Case-sensitive by default</strong> — prepend <code>(?i)</code> for case-insensitive matching. An invalid pattern returns a 400 error.',
+    //     when: 'Use for complex patterns: ranges, optional parts, alternation. E.g. <code>v7[01]-\\d+</code> matches all v70 and v71 codes.',
+    //     examples: ['(?i)crit(ical)?', 'v7[01]-\\d+', '(?i)dir.*port', '^DIRECTOR$'],
+    // },
 ];
 
 // ── Init ─────────────────────────────────────────────────────────────────────
@@ -76,6 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     ecModal = new bootstrap.Modal(document.getElementById('ec-modal'));
 
     buildModeCards();
+    buildEnumFilterTabs();
 
     // Search
     on('search-btn', 'click', runSearch);
@@ -195,6 +192,51 @@ function renderHint(id) {
 function loadExample(val) {
     byId('search-input').value = val;
     byId('search-input').focus();
+}
+
+// ── Enum filter tabs ──────────────────────────────────────────────────────────
+function buildEnumFilterTabs() {
+    const container = byId('enum-filter-tabs');
+    if (!container) return;
+    container.innerHTML = '';
+
+    Object.entries(ENUM_FILTERS).forEach(([field, meta]) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'enum-filter-group';
+
+        const heading = document.createElement('div');
+        heading.className = 'enum-filter-label';
+        heading.innerHTML = `<i class="bi bi-tag me-1"></i>${escHtml(meta.label)}`;
+        wrapper.appendChild(heading);
+
+        const pills = document.createElement('div');
+        pills.className = 'enum-pills d-flex flex-wrap gap-1';
+
+        meta.values.forEach(val => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'enum-pill';
+            btn.dataset.field = field;
+            btn.dataset.value = val;
+            btn.textContent = val;
+            btn.addEventListener('click', () => toggleEnumFilter(field, val, btn));
+            pills.appendChild(btn);
+        });
+
+        wrapper.appendChild(pills);
+        container.appendChild(wrapper);
+    });
+}
+
+function toggleEnumFilter(field, val, btn) {
+    const set = activeEnumFilters[field];
+    if (set.has(val)) {
+        set.delete(val);
+        btn.classList.remove('active');
+    } else {
+        set.add(val);
+        btn.classList.add('active');
+    }
 }
 
 // ── Health check ─────────────────────────────────────────────────────────────
@@ -363,10 +405,18 @@ function filterEcTable() {
 async function runSearch() {
     const q     = byId('search-input').value.trim();
     const mode  = activeMode;
-    const type  = byId('type-select').value;
     const field = byId('field-select').value;
 
-    if (!q) { showToast('info', 'Enter a search term first.'); return; }
+    // Build enum filter params
+    const enumParams = {};
+    Object.entries(activeEnumFilters).forEach(([f, set]) => {
+        if (set.size > 0) enumParams[f] = [...set].join(',');
+    });
+
+    if (!q && Object.keys(enumParams).length === 0) {
+        showToast('info', 'Enter a search term or select at least one filter.');
+        return;
+    }
 
     const card  = byId('results-card');
     const body  = byId('results-body');
@@ -376,7 +426,11 @@ async function runSearch() {
     body.innerHTML = `<div class="text-center py-4">${spinnerHtml('sm')} Searching…</div>`;
     badge.textContent = '';
 
-    const qs = buildQS({ q, mode: mode !== 'CONTAINS' ? mode : null, type, field });
+    // When no text query, use WILDCARD mode with '*' so backend returns all records
+    // (only enum filters apply). When user has typed a query, use their chosen mode.
+    const effectiveQ    = q || '*';
+    const effectiveMode = q ? (mode !== 'CONTAINS' ? mode : null) : 'WILDCARD';
+    const qs = buildQS({ q: effectiveQ, mode: effectiveMode, type: 'errorCode', field, ...enumParams });
 
     try {
         const res  = await fetch(`${API}/search?${qs}`);
@@ -528,11 +582,13 @@ function renderResults(data, q, mode) {
 
 function clearSearch() {
     byId('search-input').value = '';
-    byId('type-select').value  = '';
     byId('field-select').value = '';
     byId('results-card').classList.add('d-none');
     byId('results-body').innerHTML = '';
     byId('results-badge').textContent = '';
+    // Reset enum filters
+    Object.values(activeEnumFilters).forEach(set => set.clear());
+    document.querySelectorAll('.enum-pill.active').forEach(b => b.classList.remove('active'));
 }
 
 // ── Quick ID lookup ───────────────────────────────────────────────────────────
